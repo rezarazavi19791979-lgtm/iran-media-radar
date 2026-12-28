@@ -27,13 +27,11 @@ TOPICS = [
 ]
 
 def get_news():
-    sites = " OR ".join(
-        "site:" + s for s in SOURCES
-    )
-    topics = " OR ".join(
-        '"' + t + '"' for t in TOPICS
-    )
+    import time
+    import urllib.error
 
+    sites = " OR ".join("site:" + s for s in SOURCES)
+    topics = " OR ".join('"' + t + '"' for t in TOPICS)
     query = f"({topics}) ({sites}) when:1d"
     url = (
         "https://news.google.com/rss/search?q="
@@ -46,8 +44,17 @@ def get_news():
         headers={"User-Agent": "Mozilla/5.0"}
     )
 
-    with urllib.request.urlopen(req, timeout=30) as r:
-        root = ET.fromstring(r.read())
+    root = None
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                root = ET.fromstring(r.read())
+            break
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as e:
+            print(f"News request attempt {attempt + 1} failed: {e}")
+            if attempt == 3:
+                raise
+            time.sleep(10 * (attempt + 1))
 
     results = []
     seen = set()
@@ -55,15 +62,12 @@ def get_news():
     for item in root.findall(".//item"):
         title = item.findtext("title", "")
         link = item.findtext("link", "")
-
         if not title or not link or link in seen:
             continue
-
         seen.add(link)
         results.append((title, link))
 
     return results
-
 def send_telegram(message):
     url = (
         f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
