@@ -13,7 +13,7 @@ from html.parser import HTMLParser
 
 
 # ==================================================
-# تنظیمات اصلی
+# MAIN SETTINGS
 # ==================================================
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
@@ -21,66 +21,80 @@ CHAT_ID = os.environ.get("CHAT_ID")
 
 HISTORY_FILE = "sent_ids.json"
 
-MAX_NEWS_PER_RUN = 10
-NEWS_MAX_AGE_HOURS = 24
+MAX_NEWS_PER_RUN = 15
+NEWS_MAX_AGE_HOURS = 72
 
 USER_AGENT = (
-    "Mozilla/5.0 (compatible; IranMediaRadar/2.0; "
-    "+https://github.com/)"
+    "Mozilla/5.0 (compatible; IranMediaRadar/3.0)"
 )
 
 
 # ==================================================
-# فهرست رسانه‌ها و فیدهای مستقیم
+# DIRECT MEDIA RSS FEEDS
 # ==================================================
 
 SOURCES = {
-    "New York Times": "https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
+    "New York Times":
+        "https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
 
-    "Washington Post": "https://feeds.washingtonpost.com/rss/world",
+    "Washington Post":
+        "https://feeds.washingtonpost.com/rss/world",
 
-    "Wall Street Journal": "https://feeds.content.dowjones.io/public/rss/RSSWorldNews",
+    "Wall Street Journal":
+        "https://feeds.content.dowjones.io/public/rss/RSSWorldNews",
 
-    "CNN": "http://rss.cnn.com/rss/edition.rss",
+    "CNN":
+        "http://rss.cnn.com/rss/edition.rss",
 
-    "Fox News": "https://moxie.foxnews.com/google-publisher/latest.xml",
+    "Fox News":
+        "https://moxie.foxnews.com/google-publisher/latest.xml",
 
-    "NBC News": "https://feeds.nbcnews.com/nbcnews/public/news",
+    "NBC News":
+        "https://feeds.nbcnews.com/nbcnews/public/news",
 
-    "Politico": "https://rss.politico.com/politics-news.xml",
+    "Politico":
+        "https://rss.politico.com/politics-news.xml",
 
-    "Axios": "https://api.axios.com/feed/",
+    "Axios":
+        "https://api.axios.com/feed/",
 
-    "The Atlantic": "https://www.theatlantic.com/feed/all/",
+    "The Atlantic":
+        "https://www.theatlantic.com/feed/all/",
 
-    "Foreign Affairs": "https://www.foreignaffairs.com/rss.xml",
+    "Foreign Affairs":
+        "https://www.foreignaffairs.com/rss.xml",
 
-    "Foreign Policy": "https://foreignpolicy.com/feed/",
+    "Foreign Policy":
+        "https://foreignpolicy.com/feed/",
 
-    "Financial Times": "https://www.ft.com/rss/home",
+    "Financial Times":
+        "https://www.ft.com/rss/home",
 
-    "The Guardian": "https://www.theguardian.com/world/rss",
+    "The Guardian":
+        "https://www.theguardian.com/world/rss",
 
-    "BBC": "https://feeds.bbci.co.uk/news/world/rss.xml",
+    "BBC":
+        "https://feeds.bbci.co.uk/news/world/rss.xml",
 
-    "Al Jazeera": "https://www.aljazeera.com/xml/rss/all.xml",
+    "Al Jazeera":
+        "https://www.aljazeera.com/xml/rss/all.xml",
 
-    "The Economist": "https://www.economist.com/latest/rss.xml",
+    "The Economist":
+        "https://www.economist.com/latest/rss.xml",
 
-    "Sky News": "https://feeds.skynews.com/feeds/rss/world.xml",
+    "Sky News":
+        "https://feeds.skynews.com/feeds/rss/world.xml",
 
-    "France 24": "https://www.france24.com/en/rss",
+    "France 24":
+        "https://www.france24.com/en/rss",
 
-    "Deutsche Welle": "https://rss.dw.com/xml/rss-en-all",
+    "Deutsche Welle":
+        "https://rss.dw.com/xml/rss-en-all",
 }
 
 
-# رویترز و آسوشیتدپرس در این نسخه فعال نیستند؛
-# چون فید عمومی رسمی و قابل اتکای مستقیمی برایشان نداریم.
-
-
 # ==================================================
-# کلیدواژه‌های مربوط به ایران
+# IRAN KEYWORDS
 # ==================================================
 
 IRAN_KEYWORDS = [
@@ -127,11 +141,17 @@ IRAN_KEYWORDS = [
     "persian gulf",
     "strait of hormuz",
     "hormuz",
+    "iran-backed",
+    "iran backed",
+    "iran-aligned",
+    "iran aligned",
+    "iranian-backed",
+    "iranian backed",
 ]
 
 
 # ==================================================
-# کلیدواژه‌های تشخیص نوع مطلب
+# ARTICLE TYPES
 # ==================================================
 
 FORMAT_KEYWORDS = {
@@ -153,7 +173,6 @@ FORMAT_KEYWORDS = {
         "column",
         "op-ed",
         "viewpoint",
-        "my view",
     ],
 
     "سرمقاله": [
@@ -165,8 +184,7 @@ FORMAT_KEYWORDS = {
     "گزارش تحقیقی": [
         "investigation",
         "investigative",
-        "special report",
-        "exclusive investigation",
+        "special investigation",
     ],
 
     "مصاحبه": [
@@ -179,31 +197,18 @@ FORMAT_KEYWORDS = {
         "special report",
         "long read",
         "feature",
-        "inside",
         "on the ground",
+        "inside",
     ],
 }
 
 
 # ==================================================
-# ابزارهای عمومی
+# HTTP REQUEST
 # ==================================================
 
-def clean_text(text):
-    if not text:
-        return ""
+def get_url(url, timeout=25):
 
-    text = re.sub(r"<[^>]+>", " ", str(text))
-    text = text.replace("&nbsp;", " ")
-    text = text.replace("&amp;", "&")
-    text = text.replace("&quot;", '"')
-    text = text.replace("&#39;", "'")
-    text = re.sub(r"\s+", " ", text)
-
-    return text.strip()
-
-
-def get_url(url, timeout=20):
     request = urllib.request.Request(
         url,
         headers={
@@ -216,13 +221,44 @@ def get_url(url, timeout=20):
         return response.read()
 
 
+# ==================================================
+# TEXT CLEANING
+# ==================================================
+
+def clean_text(text):
+
+    if not text:
+        return ""
+
+    text = re.sub(r"<[^>]+>", " ", str(text))
+
+    replacements = {
+        "&nbsp;": " ",
+        "&amp;": "&",
+        "&quot;": '"',
+        "&#39;": "'",
+        "&apos;": "'",
+    }
+
+    for old, new in replacements.items():
+        text = text.replace(old, new)
+
+    text = re.sub(r"\s+", " ", text)
+
+    return text.strip()
+
+
+# ==================================================
+# TRANSLATION
+# ==================================================
+
 def translate_to_persian(text):
+
     text = clean_text(text)
 
     if not text:
         return ""
 
-    # متن‌هایی که از قبل فارسی هستند ترجمه نشوند.
     if re.search(r"[\u0600-\u06FF]", text):
         return text
 
@@ -230,25 +266,30 @@ def translate_to_persian(text):
     remaining = text
 
     while remaining:
-        if len(remaining) <= 3500:
+
+        if len(remaining) <= 3000:
             chunks.append(remaining)
             break
 
-        split_at = remaining.rfind(" ", 0, 3500)
+        split_at = remaining.rfind(" ", 0, 3000)
 
         if split_at < 1000:
-            split_at = 3500
+            split_at = 3000
 
         chunks.append(remaining[:split_at])
+
         remaining = remaining[split_at:].strip()
 
     translated_chunks = []
 
     for chunk in chunks:
+
         translated = None
 
         for attempt in range(3):
+
             try:
+
                 url = (
                     "https://translate.googleapis.com/translate_a/single"
                     "?client=gtx&sl=auto&tl=fa&dt=t&q="
@@ -266,10 +307,12 @@ def translate_to_persian(text):
                 ).strip()
 
                 if result and re.search(r"[\u0600-\u06FF]", result):
+
                     translated = result
                     break
 
             except Exception as error:
+
                 print(
                     f"Translation attempt {attempt + 1} failed: {error}"
                 )
@@ -277,21 +320,29 @@ def translate_to_persian(text):
             time.sleep(2)
 
         if not translated:
-            raise Exception("Google Translate failed to translate the text.")
+
+            print("WARNING: Translation unavailable.")
+
+            translated = chunk
 
         translated_chunks.append(translated)
 
     return " ".join(translated_chunks)
 
+
 # ==================================================
-# خواندن تاریخ انتشار
+# DATE PARSING
 # ==================================================
 
 def parse_date(value):
+
     if not value:
         return None
 
+    value = value.strip()
+
     try:
+
         dt = parsedate_to_datetime(value)
 
         if dt.tzinfo is None:
@@ -303,8 +354,10 @@ def parse_date(value):
         pass
 
     try:
-        value = value.replace("Z", "+00:00")
-        dt = datetime.fromisoformat(value)
+
+        normalized = value.replace("Z", "+00:00")
+
+        dt = datetime.fromisoformat(normalized)
 
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
@@ -312,51 +365,81 @@ def parse_date(value):
         return dt.astimezone(timezone.utc)
 
     except Exception:
-        return None
+        pass
+
+    formats = [
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d",
+        "%Y/%m/%d",
+    ]
+
+    for fmt in formats:
+
+        try:
+
+            dt = datetime.strptime(value, fmt)
+
+            return dt.replace(tzinfo=timezone.utc)
+
+        except Exception:
+            continue
+
+    return None
 
 
 def is_recent(date):
-    if not date:
-        return False
+
+    if date is None:
+        return True
 
     now = datetime.now(timezone.utc)
+
     limit = now - timedelta(hours=NEWS_MAX_AGE_HOURS)
 
     return limit <= date <= now + timedelta(hours=1)
 
 
 def format_date(date):
+
     if not date:
         return "نامشخص"
 
-    return date.astimezone(
+    tehran_time = date.astimezone(
         timezone(timedelta(hours=3, minutes=30))
-    ).strftime("%Y/%m/%d - %H:%M")
+    )
+
+    return tehran_time.strftime("%Y/%m/%d - %H:%M")
 
 
 # ==================================================
-# استخراج متن فیدهای RSS و Atom
+# RSS PARSING
 # ==================================================
 
 def find_text(element, names):
+
     for child in element.iter():
+
         tag = child.tag.split("}")[-1].lower()
 
         if tag in names and child.text:
+
             return child.text.strip()
 
     return ""
 
 
 def get_entry_link(entry):
+
     for child in entry:
+
         tag = child.tag.split("}")[-1].lower()
 
         if tag == "link":
+
             href = child.attrib.get("href")
 
             if href:
-                return href
+                return href.strip()
 
             if child.text:
                 return child.text.strip()
@@ -365,26 +448,40 @@ def get_entry_link(entry):
 
 
 def parse_feed(xml_data):
+
     root = ET.fromstring(xml_data)
+
     entries = []
 
     for entry in root.iter():
+
         tag = entry.tag.split("}")[-1].lower()
 
         if tag not in ("item", "entry"):
             continue
 
         title = find_text(entry, {"title"})
+
         link = get_entry_link(entry)
 
         description = find_text(
             entry,
-            {"description", "summary", "content", "encoded"},
+            {
+                "description",
+                "summary",
+                "content",
+                "encoded",
+            },
         )
 
         date_text = find_text(
             entry,
-            {"pubdate", "published", "updated", "date"},
+            {
+                "pubdate",
+                "published",
+                "updated",
+                "date",
+            },
         )
 
         if not title or not link:
@@ -392,7 +489,7 @@ def parse_feed(xml_data):
 
         entries.append({
             "title": clean_text(title),
-            "link": link.strip(),
+            "link": link,
             "description": clean_text(description),
             "date": parse_date(date_text),
         })
@@ -401,107 +498,130 @@ def parse_feed(xml_data):
 
 
 # ==================================================
-# تشخیص ارتباط واقعی مطلب با ایران
+# IRAN RELEVANCE FILTER
 # ==================================================
 
-def is_about_iran(title, description):
-    title = title.lower()
-    description = description.lower()
+def contains_iran_keyword(text):
 
-    title_hits = [
-        word for word in IRAN_KEYWORDS
-        if word in title
-    ]
+    text = (text or "").lower()
 
-    description_hits = [
-        word for word in IRAN_KEYWORDS
-        if word in description
-    ]
+    return any(
+        keyword in text
+        for keyword in IRAN_KEYWORDS
+    )
 
-    # اگر ایران در تیتر آمده باشد، مطلب بررسی می‌شود.
-    if title_hits:
-        return True
 
-    # اگر موضوعی مثل تنگه هرمز در تیتر باشد،
-    # وجود اشاره به ایران در توضیحات هم لازم است.
-    special_topics = [
-        "hormuz",
-        "strait of hormuz",
-        "persian gulf",
-    ]
+def is_candidate(title, description):
 
-    if any(word in title for word in special_topics):
-        return bool(description_hits)
+    combined = (
+        (title or "") + " " + (description or "")
+    ).lower()
 
-    # اگر نام ایران فقط در توضیحات آمده باشد،
-    # برای جلوگیری از مطالب حاشیه‌ای ارسال نمی‌شود.
-    return False
+    return contains_iran_keyword(combined)
+
+
+def is_about_iran(title, description, article_text=""):
+
+    combined = (
+        (title or "") + " " +
+        (description or "") + " " +
+        (article_text or "")
+    ).lower()
+
+    return contains_iran_keyword(combined)
 
 
 # ==================================================
-# تشخیص قالب مطلب
+# ARTICLE TYPE DETECTION
 # ==================================================
 
 def detect_format(title, description):
-    text = (title + " " + description).lower()
+
+    text = (
+        (title or "") + " " +
+        (description or "")
+    ).lower()
 
     for category, keywords in FORMAT_KEYWORDS.items():
+
         if any(word in text for word in keywords):
+
             return category
 
     return "خبر"
 
 
 # ==================================================
-# استخراج متن واقعی مقاله از سایت رسانه
+# ARTICLE TEXT EXTRACTION
 # ==================================================
 
 class ArticleParser(HTMLParser):
 
     def __init__(self):
+
         super().__init__()
 
         self.paragraphs = []
+
         self.current = []
+
         self.in_paragraph = False
-        self.skip = False
+
+        self.skip_depth = 0
 
     def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
 
         if tag in ("script", "style", "nav", "footer", "header"):
-            self.skip = True
 
-        if tag == "p" and not self.skip:
+            self.skip_depth += 1
+
+        if tag == "p" and self.skip_depth == 0:
+
             self.in_paragraph = True
+
             self.current = []
 
     def handle_endtag(self, tag):
-        if tag in ("script", "style", "nav", "footer", "header"):
-            self.skip = False
 
         if tag == "p" and self.in_paragraph:
-            paragraph = clean_text(" ".join(self.current))
+
+            paragraph = clean_text(
+                " ".join(self.current)
+            )
 
             if len(paragraph) > 60:
+
                 self.paragraphs.append(paragraph)
 
             self.current = []
+
             self.in_paragraph = False
 
+        if tag in ("script", "style", "nav", "footer", "header"):
+
+            self.skip_depth = max(0, self.skip_depth - 1)
+
     def handle_data(self, data):
-        if self.in_paragraph and not self.skip:
+
+        if self.in_paragraph and self.skip_depth == 0:
+
             self.current.append(data)
 
 
 def get_article_text(url):
+
     try:
-        html = get_url(url, timeout=15).decode(
+
+        html = get_url(
+            url,
+            timeout=20
+        ).decode(
             "utf-8",
             errors="ignore",
         )
 
         parser = ArticleParser()
+
         parser.feed(html)
 
         paragraphs = parser.paragraphs
@@ -509,28 +629,25 @@ def get_article_text(url):
         if not paragraphs:
             return ""
 
-        text = " ".join(paragraphs)
+        return clean_text(
+            " ".join(paragraphs)
+        )[:12000]
 
-        text = clean_text(text)
+    except Exception as error:
 
-        if "coverage from around the world" in text.lower():
-            return ""
+        print("Article extraction error:", error)
 
-        if "comprehensive and up to date news coverage" in text.lower():
-            return ""
-
-        return text[:9000]
-
-    except Exception:
         return ""
 
 
 # ==================================================
-# ساخت خلاصه
+# SUMMARY
 # ==================================================
 
 def make_summary(description, article_text):
+
     description = clean_text(description)
+
     article_text = clean_text(article_text)
 
     generic_phrases = [
@@ -544,37 +661,45 @@ def make_summary(description, article_text):
         phrase in description.lower()
         for phrase in generic_phrases
     ):
+
         description = ""
 
-    if len(description) > 100:
-        summary = description
+    if len(article_text) > 100:
 
-    elif len(article_text) > 100:
         sentences = re.split(
             r"(?<=[.!?])\s+",
             article_text,
         )
 
-        summary = " ".join(sentences[:4])
+        summary = " ".join(sentences[:5])
 
-    else:
+    elif len(description) > 100:
+
         summary = description
 
-    summary = summary[:1800].strip()
+    else:
 
-    if not summary:
-        return "خلاصه قابل اتکایی از متن این مطلب در دسترس نیست."
+        return "متن کافی برای تهیه خلاصه در دسترس نیست."
+
+    summary = summary[:2200].strip()
 
     return translate_to_persian(summary)
 
 
 # ==================================================
-# تاریخچه مطالب ارسال‌شده
+# SENT HISTORY
 # ==================================================
 
 def load_history():
+
     try:
-        with open(HISTORY_FILE, "r", encoding="utf-8") as file:
+
+        with open(
+            HISTORY_FILE,
+            "r",
+            encoding="utf-8",
+        ) as file:
+
             data = json.load(file)
 
             if isinstance(data, list):
@@ -583,122 +708,208 @@ def load_history():
             return set()
 
     except Exception:
+
         return set()
 
 
 def save_history(history):
+
     try:
-        with open(HISTORY_FILE, "w", encoding="utf-8") as file:
+
+        with open(
+            HISTORY_FILE,
+            "w",
+            encoding="utf-8",
+        ) as file:
+
             json.dump(
-                list(history)[-5000:],
+                list(history)[-10000:],
                 file,
                 ensure_ascii=False,
                 indent=2,
             )
 
     except Exception as error:
+
         print("History save error:", error)
 
 
 def make_id(link):
+
     return hashlib.sha256(
         link.encode("utf-8")
     ).hexdigest()
 
 
 # ==================================================
-# ارسال پیام به تلگرام
+# TELEGRAM
 # ==================================================
 
 def send_telegram(message):
-    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+
+    url = (
+        f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    )
 
     payload = urllib.parse.urlencode({
+
         "chat_id": CHAT_ID,
+
         "text": message,
+
         "disable_web_page_preview": "false",
+
     }).encode("utf-8")
 
     request = urllib.request.Request(
+
         url,
+
         data=payload,
+
         headers={
             "Content-Type": "application/x-www-form-urlencoded",
         },
+
     )
 
-    with urllib.request.urlopen(request, timeout=30) as response:
-        result = json.loads(response.read().decode("utf-8"))
+    with urllib.request.urlopen(
+        request,
+        timeout=30,
+    ) as response:
+
+        result = json.loads(
+            response.read().decode("utf-8")
+        )
 
         if not result.get("ok"):
+
             raise Exception(str(result))
 
 
 # ==================================================
-# ساخت پیام نهایی
+# MESSAGE
 # ==================================================
 
 def make_message(source, item, category, summary):
-    title_fa = translate_to_persian(item["title"])
+
+    title_fa = translate_to_persian(
+        item["title"]
+    )
 
     message = (
-        f"📰 {source}\n"
+
+        f"📰 رسانه: {source}\n"
+
         f"📂 نوع مطلب: {category}\n"
+
         f"🕒 تاریخ انتشار: {format_date(item['date'])}\n"
+
         f"\n"
+
         f"🔹 {title_fa}\n"
+
         f"\n"
+
         f"📝 خلاصه:\n{summary}\n"
+
         f"\n"
+
         f"🔗 لینک مطلب اصلی:\n{item['link']}"
+
     )
 
     if len(message) > 4000:
-        message = message[:3900] + "\n\nمتن کوتاه شده است."
+
+        message = message[:3900]
+
+        message += "\n\nمتن کوتاه شده است."
 
     return message
 
 
 # ==================================================
-# اجرای رصد رسانه‌ها
+# MAIN MONITOR
 # ==================================================
 
 def main():
 
     if not BOT_TOKEN or not CHAT_ID:
+
         print("ERROR: BOT_TOKEN or CHAT_ID is missing.")
+
         return
 
     history = load_history()
 
     collected = []
 
-    print("Iran Media Radar started.")
+    print("================================")
+
+    print("IRAN MEDIA RADAR STARTED")
+
+    print("Checking direct media RSS feeds.")
+
+    print("================================")
 
     for source, feed_url in SOURCES.items():
 
-        print("Checking:", source)
+        print("\nChecking:", source)
 
         try:
+
             xml_data = get_url(feed_url)
+
             entries = parse_feed(xml_data)
 
-            print(f"{source}: {len(entries)} entries found.")
+            recent_count = 0
+
+            candidate_count = 0
 
             for item in entries:
 
                 if not is_recent(item["date"]):
+
                     continue
+
+                recent_count += 1
 
                 item_id = make_id(item["link"])
 
                 if item_id in history:
+
                     continue
+
+                if not is_candidate(
+                    item["title"],
+                    item["description"],
+                ):
+
+                    continue
+
+                candidate_count += 1
+
+                print(
+                    "Iran candidate:",
+                    source,
+                    item["title"],
+                )
+
+                article_text = get_article_text(
+                    item["link"]
+                )
 
                 if not is_about_iran(
                     item["title"],
                     item["description"],
+                    article_text,
                 ):
+
+                    print(
+                        "Rejected after article check:",
+                        item["title"],
+                    )
+
                     continue
 
                 category = detect_format(
@@ -707,68 +918,124 @@ def main():
                 )
 
                 collected.append({
+
                     "source": source,
+
                     "item": item,
+
                     "category": category,
+
                     "id": item_id,
+
+                    "article_text": article_text,
+
                 })
 
+            print(
+                f"{source}: "
+                f"{len(entries)} total, "
+                f"{recent_count} recent, "
+                f"{candidate_count} Iran candidates."
+            )
+
         except Exception as error:
-            print(f"Source error ({source}): {error}")
+
+            print(
+                f"Source error ({source}): {error}"
+            )
 
         time.sleep(1)
 
-    # مطالب جدیدتر زودتر ارسال شوند.
+    # Sort newest first
+
     collected.sort(
-        key=lambda x: x["item"]["date"] or datetime.min.replace(
-            tzinfo=timezone.utc
+
+        key=lambda x: (
+            x["item"]["date"]
+            or datetime.min.replace(
+                tzinfo=timezone.utc
+            )
         ),
+
         reverse=True,
+
     )
 
-    print("Iran-related articles found:", len(collected))
+    print("\n================================")
+
+    print(
+        "Iran-related articles found:",
+        len(collected),
+    )
+
+    print("================================")
 
     sent_count = 0
 
     for article in collected[:MAX_NEWS_PER_RUN]:
 
         source = article["source"]
+
         item = article["item"]
 
-        print("Preparing:", item["title"])
-
-        article_text = get_article_text(item["link"])
+        print(
+            "\nPreparing article:",
+            item["title"],
+        )
 
         summary = make_summary(
+
             item["description"],
-            article_text,
+
+            article["article_text"],
+
         )
 
         message = make_message(
+
             source,
+
             item,
+
             article["category"],
+
             summary,
+
         )
 
         try:
+
             send_telegram(message)
 
             history.add(article["id"])
+
             sent_count += 1
 
-            print("Sent:", item["title"])
+            print(
+                "SUCCESSFULLY SENT:",
+                item["title"],
+            )
 
             time.sleep(2)
 
         except Exception as error:
-            print("Telegram error:", error)
+
+            print(
+                "Telegram sending error:",
+                error,
+            )
 
     save_history(history)
 
+    print("\n================================")
+
     print("Radar finished.")
+
     print("Sent articles:", sent_count)
+
+    print("================================")
 
 
 if __name__ == "__main__":
+
     main()
