@@ -222,24 +222,66 @@ def translate_to_persian(text):
     if not text:
         return ""
 
-    try:
-        url = (
-            "https://translate.googleapis.com/translate_a/single"
-            "?client=gtx&sl=auto&tl=fa&dt=t&q="
-            + urllib.parse.quote(text[:4500])
-        )
-
-        data = json.loads(get_url(url, timeout=15).decode("utf-8"))
-
-        translated = "".join(
-            part[0] for part in data[0] if part and part[0]
-        )
-
-        return translated.strip()
-
-    except Exception:
+    # متن‌هایی که از قبل فارسی هستند ترجمه نشوند.
+    if re.search(r"[\u0600-\u06FF]", text):
         return text
 
+    chunks = []
+    remaining = text
+
+    while remaining:
+        if len(remaining) <= 3500:
+            chunks.append(remaining)
+            break
+
+        split_at = remaining.rfind(" ", 0, 3500)
+
+        if split_at < 1000:
+            split_at = 3500
+
+        chunks.append(remaining[:split_at])
+        remaining = remaining[split_at:].strip()
+
+    translated_chunks = []
+
+    for chunk in chunks:
+        translated = None
+
+        for attempt in range(3):
+            try:
+                url = (
+                    "https://translate.googleapis.com/translate_a/single"
+                    "?client=gtx&sl=auto&tl=fa&dt=t&q="
+                    + urllib.parse.quote(chunk)
+                )
+
+                data = json.loads(
+                    get_url(url, timeout=30).decode("utf-8")
+                )
+
+                result = "".join(
+                    part[0]
+                    for part in data[0]
+                    if part and part[0]
+                ).strip()
+
+                if result and re.search(r"[\u0600-\u06FF]", result):
+                    translated = result
+                    break
+
+            except Exception as error:
+                print(
+                    f"Translation attempt {attempt + 1} failed: {error}"
+                )
+
+            time.sleep(2)
+
+        if not translated:
+            raise Exception("Google Translate failed to translate the text.")
+
+        translated_chunks.append(translated)
+
+    return " ".join(translated_chunks)
 
 # ==================================================
 # خواندن تاریخ انتشار
