@@ -4,14 +4,19 @@ name: Iran Media Radar
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 */2 * * *'
+    - cron: '*/5 * * * *'
 
 permissions:
   contents: write
 
+concurrency:
+  group: iran-media-radar
+  cancel-in-progress: false
+
 jobs:
   monitor:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -33,7 +38,7 @@ jobs:
         run: |
           if [ -f sent_ids.json ]; then
             git config user.name "github-actions[bot]"
-            git config user.email "41898282+41898282@users.noreply.github.com"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add sent_ids.json
             git diff --cached --quiet || git commit -m "Update sent news history"
             git push
