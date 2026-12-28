@@ -68,6 +68,31 @@ def get_news():
         results.append((title, link))
 
     return results
+    def translate_text(text):
+    import json
+    import urllib.parse
+    import urllib.request
+
+    url = (
+        "https://translate.googleapis.com/translate_a/single"
+        "?client=gtx&sl=auto&tl=fa&dt=t&q="
+        + urllib.parse.quote(text)
+    )
+
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "Mozilla/5.0"}
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=20) as response:
+            data = json.loads(response.read().decode("utf-8"))
+
+        return "".join(part[0] for part in data[0] if part[0])
+
+    except Exception as e:
+        print(f"Translation failed: {e}")
+        return text
 def send_telegram(message):
     url = (
         f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
