@@ -30,11 +30,52 @@ SOURCES = [
     "bbc.com", "aljazeera.com"
 ]
 
-TOPICS = [
-    "Iran", "Iranian", "Tehran",
-    "Iran nuclear", "Iran sanctions",
-    "Iran Israel", "Iran United States",
-    "Persian Gulf", "Strait of Hormuz"
+IRAN_TERMS = [
+    "iran", "iranian", "tehran", "islamic republic",
+    "iran's", "iranian government"
+]
+
+RELATED_TERMS = [
+    "nuclear", "sanctions", "hormuz", "persian gulf",
+    "israel", "israeli", "united states", "washington",
+    "missile", "military", "war", "negotiation",
+    "diplomacy", "supreme leader", "irgc", "oil",
+    "middle east", "protest", "election", "economy"
+]
+
+FORMAT_TERMS = {
+    "تحلیل": [
+        "analysis", "analyses", "analyst", "strategic analysis",
+        "deep analysis", "in-depth analysis"
+    ],
+    "یادداشت و دیدگاه": [
+        "opinion", "commentary", "perspective", "op-ed",
+        "column", "viewpoint", "essay"
+    ],
+    "سرمقاله": [
+        "editorial", "editor's note"
+    ],
+    "گزارش تحقیقی": [
+        "investigation", "investigative", "exclusive investigation",
+        "revealed", "inside story"
+    ],
+    "گزارش ویژه": [
+        "special report", "in-depth report", "long read",
+        "deep dive", "explainer", "feature"
+    ],
+    "مصاحبه و پروفایل": [
+        "interview", "profile", " Q&A ", "conversation"
+    ],
+    "گزارش": [
+        "report", "dispatch", "on the ground",
+        "correspondent", "special coverage"
+    ]
+}
+
+SEARCH_FORMATS = [
+    '"analysis" OR "opinion" OR "editorial" OR "commentary" OR "op-ed"',
+    '"special report" OR "investigation" OR "long read" OR "explainer" OR "feature"',
+    '"interview" OR "profile" OR "deep dive" OR "perspective" OR "column"'
 ]
 
 
@@ -71,6 +112,7 @@ class ArticleParser(HTMLParser):
             text = clean_text(self.current)
             if len(text) > 60:
                 self.paragraphs.append(text)
+
             self.current = ""
             self.in_paragraph = False
 
@@ -86,74 +128,176 @@ def load_sent_ids():
     try:
         with open(STATE_FILE, "r", encoding="utf-8") as file:
             data = json.load(file)
+
         return set(data) if isinstance(data, list) else set()
+
     except (FileNotFoundError, json.JSONDecodeError):
         return set()
 
 
 def save_sent_ids(sent_ids):
     with open(STATE_FILE, "w", encoding="utf-8") as file:
-        json.dump(sorted(sent_ids)[-5000:], file, ensure_ascii=False, indent=2)
+        json.dump(
+            sorted(sent_ids)[-5000:],
+            file,
+            ensure_ascii=False,
+            indent=2
+        )
 
 
-def get_news():
-    sites = " OR ".join("site:" + s for s in SOURCES)
-    topics = " OR ".join('"' + t + '"' for t in TOPICS)
-    query = f"({topics}) ({sites}) when:1d"
+def iran_relevance_score(title, description):
+    title = title.lower()
+    description = description.lower()
 
+    title_score = sum(
+        3 for term in IRAN_TERMS if term in title
+    )
+
+    description_score = sum(
+        2 for term in IRAN_TERMS if term in description
+    )
+
+    related_score = sum(
+        1 for term in RELATED_TERMS
+        if term in title or term in description
+    )
+
+    return title_score + description_score + min(related_score, 2)
+
+
+def format_score(title, description):
+    title = title.lower()
+    description = description.lower()
+
+    score = 0
+
+    for terms in FORMAT_TERMS.values():
+        for term in terms:
+            if term.strip() in title:
+                score += 2
+            elif term.strip() in description:
+                score += 1
+
+    return score
+
+
+def detect_category(title, description):
+    text = (title + " " + description).lower()
+
+    for category, terms in FORMAT_TERMS.items():
+        for term in terms:
+            if term.strip() in text:
+                return category
+
+    return "گزارش و تحلیل"
+
+
+def fetch_feed(query):
     url = (
         "https://news.google.com/rss/search?q="
         + urllib.parse.quote(query)
         + "&hl=en-US&gl=US&ceid=US:en"
     )
 
-    req = urllib.request.Request(
-        url, headers={"User-Agent": "Mozilla/5.0"}
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "Mozilla/5.0"}
     )
 
-    root = None
-
-    for attempt in range(4):
+    for attempt in range(3):
         try:
-            with urllib.request.urlopen(req, timeout=30) as response:
-                root = ET.fromstring(response.read())
-            break
-        except Exception as error:
-            print(f"News request attempt {attempt + 1} failed: {error}")
-            if attempt == 3:
-                raise
-            time.sleep(10 * (attempt + 1))
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return ET.fromstring(response.read())
 
-    results = []
-    seen = set()
+        except Exception as error:
+            print(f"RSS attempt {attempt + 1} failed: {error}")
+
+            if attempt < 2:
+                time.sleep(10 * (attempt + 1))
+
+    return None
+
+
+def get_news():
+    sites = " OR ".join("site:" + site for site in SOURCES)
+
+    iran_query = (
+        '("Iran" OR "Iranian" OR "Tehran" OR "Islamic Republic")'
+    )
+
     today = datetime.now(TEHRAN).date()
 
-    for item in root.findall(".//item"):
-        title = item.findtext("title", "").strip()
-        link = item.findtext("link", "").strip()
-        description = clean_text(item.findtext("description", ""))
-        pub_date = item.findtext("pubDate", "")
+    results = {}
+    total_found = 0
 
-        if not title or not link or link in seen:
+    for format_query in SEARCH_FORMATS:
+        query = (
+            f"{iran_query} "
+            f"({format_query}) "
+            f"({sites}) when:2d"
+        )
+
+        root = fetch_feed(query)
+
+        if root is None:
             continue
 
-        try:
-            published = parsedate_to_datetime(pub_date)
-            if published.tzinfo is None:
-                continue
-            if published.astimezone(TEHRAN).date() != today:
-                continue
-        except (TypeError, ValueError):
-            continue
+        for item in root.findall(".//item"):
+            title = clean_text(item.findtext("title", ""))
+            link = item.findtext("link", "").strip()
+            description = clean_text(
+                item.findtext("description", "")
+            )
+            pub_date = item.findtext("pubDate", "")
 
-        seen.add(link)
-        results.append({
-            "title": title,
-            "link": link,
-            "description": description
-        })
+            source_element = item.find("source")
+            source = (
+                clean_text(source_element.text)
+                if source_element is not None and source_element.text
+                else "رسانه خارجی"
+            )
 
-    return results
+            if not title or not link:
+                continue
+
+            try:
+                published = parsedate_to_datetime(pub_date)
+
+                if published.tzinfo is None:
+                    continue
+
+                published = published.astimezone(TEHRAN)
+
+                if published.date() != today:
+                    continue
+
+            except (TypeError, ValueError):
+                continue
+
+            relevance = iran_relevance_score(title, description)
+            content_type = format_score(title, description)
+
+            # ایران باید موضوع اصلی یا یکی از محورهای روشن مطلب باشد.
+            # مطلب باید نشانه‌ای از تحلیل، گزارش، یادداشت یا مصاحبه داشته باشد.
+            if relevance < 2 or content_type < 1:
+                continue
+
+            results[link] = {
+                "title": title,
+                "link": link,
+                "description": description,
+                "source": source,
+                "published": published,
+                "category": detect_category(title, description)
+            }
+
+            total_found += 1
+
+    news = list(results.values())
+    news.sort(key=lambda item: item["published"], reverse=True)
+
+    print(f"Matching articles found: {len(news)}")
+    return news
 
 
 def translate_text(text):
@@ -166,6 +310,7 @@ def translate_text(text):
 
     for attempt in range(3):
         elapsed = time.time() - LAST_TRANSLATION_TIME
+
         if elapsed < 5:
             time.sleep(5 - elapsed)
 
@@ -175,23 +320,29 @@ def translate_text(text):
             + urllib.parse.quote(text)
         )
 
-        req = urllib.request.Request(
-            url, headers={"User-Agent": "Mozilla/5.0"}
+        request = urllib.request.Request(
+            url,
+            headers={"User-Agent": "Mozilla/5.0"}
         )
 
         try:
-            with urllib.request.urlopen(req, timeout=30) as response:
-                data = json.loads(response.read().decode("utf-8"))
+            with urllib.request.urlopen(request, timeout=30) as response:
+                data = json.loads(
+                    response.read().decode("utf-8")
+                )
 
             LAST_TRANSLATION_TIME = time.time()
+
             translated = "".join(
                 part[0] for part in data[0] if part[0]
             )
+
             return translated if translated else text
 
         except Exception as error:
             LAST_TRANSLATION_TIME = time.time()
             print(f"Translation attempt {attempt + 1} failed: {error}")
+
             if attempt < 2:
                 time.sleep(15 * (attempt + 1))
 
@@ -199,7 +350,7 @@ def translate_text(text):
 
 
 def get_article_text(url):
-    req = urllib.request.Request(
+    request = urllib.request.Request(
         url,
         headers={
             "User-Agent": (
@@ -210,11 +361,16 @@ def get_article_text(url):
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=30) as response:
+        with urllib.request.urlopen(request, timeout=30) as response:
             content_type = response.headers.get("Content-Type", "")
+
             if "html" not in content_type.lower():
                 return ""
-            page = response.read(1500000).decode("utf-8", errors="ignore")
+
+            page = response.read(1500000).decode(
+                "utf-8",
+                errors="ignore"
+            )
 
         parser = ArticleParser()
         parser.feed(page)
@@ -236,6 +392,7 @@ def make_summary(article_text, rss_description):
         return "متن کافی برای تهیه خلاصه در دسترس نیست."
 
     sentences = re.split(r"(?<=[.!?])\s+", source_text)
+
     selected = []
     total_length = 0
 
@@ -255,6 +412,7 @@ def make_summary(article_text, rss_description):
             break
 
     summary = " ".join(selected) if selected else source_text[:650]
+
     return translate_text(summary)
 
 
@@ -268,12 +426,14 @@ def send_telegram(message):
         "disable_web_page_preview": "true"
     }).encode()
 
-    req = urllib.request.Request(url, data=data)
+    request = urllib.request.Request(url, data=data)
 
     for attempt in range(5):
         try:
-            with urllib.request.urlopen(req, timeout=45) as response:
-                result = json.loads(response.read().decode("utf-8"))
+            with urllib.request.urlopen(request, timeout=45) as response:
+                result = json.loads(
+                    response.read().decode("utf-8")
+                )
 
             if not result.get("ok"):
                 raise RuntimeError("Telegram did not confirm delivery.")
@@ -282,6 +442,7 @@ def send_telegram(message):
 
         except Exception as error:
             print(f"Telegram attempt {attempt + 1} failed: {error}")
+
             if attempt < 4:
                 time.sleep(10 * (attempt + 1))
 
@@ -291,37 +452,46 @@ def send_telegram(message):
 def main():
     sent_ids = load_sent_ids()
     news = get_news()
-    today = datetime.now(TEHRAN).strftime("%Y-%m-%d")
 
     new_news = [
-        item for item in news if item["link"] not in sent_ids
+        item for item in news
+        if item["link"] not in sent_ids
     ]
 
-    print(f"Today's news: {len(news)}")
-    print(f"New news: {len(new_news)}")
+    print(f"New matching articles: {len(new_news)}")
 
     if not new_news:
-        print("No new news to send.")
+        print("No new matching articles.")
         return
 
     successful = 0
 
-    for index, item in enumerate(new_news[:35], 1):
-        print(f"Processing news {index}: {item['title']}")
+    for index, item in enumerate(new_news[:20], 1):
+        print(f"Processing article {index}: {item['title']}")
 
         try:
             article_text = get_article_text(item["link"])
+
             persian_title = translate_text(item["title"])
-            summary = make_summary(article_text, item["description"])
+            summary = make_summary(
+                article_text,
+                item["description"]
+            )
+
+            published_text = item["published"].strftime(
+                "%Y-%m-%d | %H:%M به وقت تهران"
+            )
 
             message = (
                 f"📰 <b>رصد رسانه‌های خارجی درباره ایران</b>\n"
-                f"📅 {today}\n\n"
+                f"🏛 <b>رسانه:</b> {html.escape(item['source'])}\n"
+                f"📂 <b>نوع مطلب:</b> {html.escape(item['category'])}\n"
+                f"📅 <b>تاریخ انتشار:</b> {published_text}\n\n"
                 f"<b>{html.escape(persian_title)}</b>\n\n"
                 f"<b>خلاصه:</b>\n"
                 f"{html.escape(summary)}\n\n"
                 f"<a href='{html.escape(item['link'], quote=True)}'>"
-                f"مشاهده منبع اصلی</a>"
+                f"مشاهده مطلب اصلی</a>"
             )
 
             delivered = send_telegram(message)
@@ -330,17 +500,19 @@ def main():
                 sent_ids.add(item["link"])
                 save_sent_ids(sent_ids)
                 successful += 1
-                print(f"Sent successfully: {item['title']}")
+                print(f"Sent: {item['title']}")
+
             else:
                 print(f"Could not send: {item['title']}")
 
         except Exception as error:
-            print(f"Error processing this news: {error}")
+            print(f"Article processing error: {error}")
 
         time.sleep(3)
 
-    print(f"Successfully sent: {successful}")
     save_sent_ids(sent_ids)
+
+    print(f"Successfully sent: {successful}")
 
 
 if __name__ == "__main__":
