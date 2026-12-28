@@ -68,7 +68,7 @@ def get_news():
         results.append((title, link))
 
     return results
-    def translate_text(text):
+   def translate_text(text):
     import json
     import urllib.parse
     import urllib.request
