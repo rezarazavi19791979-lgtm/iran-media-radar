@@ -130,11 +130,12 @@ def main():
     message = header
 
     for i, (title, link) in enumerate(news[:35], 1):
-        item = (
-            f"<b>{i}. {html.escape(title)}</b>\n"
-            f"<a href='{html.escape(link, quote=True)}'>"
-            f"مشاهده مطلب</a>\n\n"
-        )
+      persian_title = translate_text(title)
+
+item = (
+    f"<b>{i}. {html.escape(persian_title)}</b>\n"
+    f"<a href='{html.escape(link, quote=True)}'>مشاهده منبع اصلی</a>\n\n"
+)
 
         if len(message) + len(item) > 3800:
             send_telegram(message)
