@@ -1,0 +1,120 @@
+
+import os
+import urllib.request
+import urllib.parse
+import xml.etree.ElementTree as ET
+import html
+from datetime import datetime, timezone
+
+BOT_TOKEN = os.environ["BOT_TOKEN"]
+CHAT_ID = os.environ["CHAT_ID"]
+
+SOURCES = [
+    "nytimes.com", "washingtonpost.com",
+    "wsj.com", "cnn.com", "foxnews.com",
+    "nbcnews.com", "politico.com", "axios.com",
+    "theatlantic.com", "foreignaffairs.com",
+    "foreignpolicy.com", "reuters.com",
+    "apnews.com", "ft.com", "theguardian.com",
+    "bbc.com", "aljazeera.com"
+]
+
+TOPICS = [
+    "Iran", "Iranian", "Tehran",
+    "Iran nuclear", "Iran sanctions",
+    "Iran Israel", "Iran United States",
+    "Persian Gulf", "Strait of Hormuz"
+]
+
+def get_news():
+    sites = " OR ".join(
+        "site:" + s for s in SOURCES
+    )
+    topics = " OR ".join(
+        '"' + t + '"' for t in TOPICS
+    )
+
+    query = f"({topics}) ({sites}) when:1d"
+    url = (
+        "https://news.google.com/rss/search?q="
+        + urllib.parse.quote(query)
+        + "&hl=en-US&gl=US&ceid=US:en"
+    )
+
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "Mozilla/5.0"}
+    )
+
+    with urllib.request.urlopen(req, timeout=30) as r:
+        root = ET.fromstring(r.read())
+
+    results = []
+    seen = set()
+
+    for item in root.findall(".//item"):
+        title = item.findtext("title", "")
+        link = item.findtext("link", "")
+
+        if not title or not link or link in seen:
+            continue
+
+        seen.add(link)
+        results.append((title, link))
+
+    return results
+
+def send_telegram(message):
+    url = (
+        f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    )
+
+    data = urllib.parse.urlencode({
+        "chat_id": CHAT_ID,
+        "text": message,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": "true"
+    }).encode()
+
+    req = urllib.request.Request(url, data=data)
+
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read()
+
+def main():
+    news = get_news()
+
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    if not news:
+        send_telegram(
+            "امروز مطلب تازه‌ای از منابع رصدشده پیدا نشد."
+        )
+        return
+
+    header = (
+        f"📰 <b>رصد روزانه رسانه‌های خارجی درباره ایران</b>\n"
+        f"📅 {today}\n"
+        f"📊 تعداد مطالب: {len(news)}\n\n"
+    )
+
+    message = header
+
+    for i, (title, link) in enumerate(news[:35], 1):
+        item = (
+            f"<b>{i}. {html.escape(title)}</b>\n"
+            f"<a href='{html.escape(link, quote=True)}'>"
+            f"مشاهده مطلب</a>\n\n"
+        )
+
+        if len(message) + len(item) > 3800:
+            send_telegram(message)
+            message = ""
+
+        message += item
+
+    if message:
+        send_telegram(message)
+
+if __name__ == "__main__":
+    main()
