@@ -67,8 +67,10 @@ def get_news():
         seen.add(link)
         results.append((title, link))
 
-    return results
-   def translate_text(text):
+  return results
+
+
+def translate_text(text):
     import json
     import urllib.parse
     import urllib.request
@@ -90,9 +92,11 @@ def get_news():
 
         return "".join(part[0] for part in data[0] if part[0])
 
-    except Exception as e:
+   except Exception as e:
         print(f"Translation failed: {e}")
         return text
+
+
 def send_telegram(message):
     url = (
         f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
