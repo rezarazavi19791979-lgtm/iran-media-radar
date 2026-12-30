@@ -1,4 +1,3 @@
-
 import os
 import re
 import json
@@ -22,9 +21,16 @@ CHAT_ID = os.getenv("CHAT_ID", "").strip()
 
 MAX_AGE_HOURS = int(os.getenv("MAX_AGE_HOURS", "168"))
 
-HISTORY_FILE = "sent_ids.json"
-
+# Fixed monitoring start time:
+# December 30, 2026 - 19:16 Iran time
 IRAN_TIMEZONE = timezone(timedelta(hours=3, minutes=30))
+
+START_DATE = datetime(
+    2026, 12, 30, 19, 16,
+    tzinfo=IRAN_TIMEZONE
+).astimezone(timezone.utc)
+
+HISTORY_FILE = "sent_ids.json"
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -381,6 +387,11 @@ def is_recent(date_value):
     if not date_value:
         return False
 
+    # Reject every article published before monitoring began.
+    if date_value < START_DATE:
+        return False
+
+    # Keep the existing maximum-age protection as well.
     cutoff = datetime.now(timezone.utc) - timedelta(
         hours=MAX_AGE_HOURS
     )
@@ -769,6 +780,13 @@ def main():
     print(
         "Previously sent articles:",
         len(history)
+    )
+
+    print(
+        "Monitoring start time:",
+        START_DATE.astimezone(IRAN_TIMEZONE).strftime(
+            "%Y-%m-%d %H:%M:%S Iran time"
+        )
     )
 
     print(
