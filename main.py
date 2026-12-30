@@ -1,4 +1,3 @@
-
 import os
 import re
 import json
@@ -8,15 +7,9 @@ import hashlib
 import logging
 from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
-
 import requests
 import feedparser
 from bs4 import BeautifulSoup
-
-
-# =========================================================
-# SETTINGS
-# =========================================================
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 CHAT_ID = os.getenv("CHAT_ID", "").strip()
@@ -42,16 +35,7 @@ logging.basicConfig(
     format="%(message)s"
 )
 
-
-# =========================================================
-# SOURCES
-# iran_topic=True means this is an Iran-specific feed.
-# =========================================================
-
 SOURCES = [
-
-    # ---------------- GENERAL INTERNATIONAL MEDIA ----------------
-
     {
         "name": "New York Times",
         "url": "https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
@@ -185,10 +169,6 @@ SOURCES = [
         "language": "en",
         "iran_topic": False
     },
-
-
-    # ---------------- IRAN-SPECIFIC FEEDS ----------------
-
     {
         "name": "New York Times - Iran",
         "url": "https://www.nytimes.com/svc/collections/v1/publish/https://www.nytimes.com/topic/destination/iran/rss.xml",
@@ -245,10 +225,6 @@ SOURCES = [
         "language": "en",
         "iran_topic": True
     },
-
-
-    # ---------------- ISRAELI MEDIA ----------------
-
     {
         "name": "The Times of Israel",
         "url": "https://www.timesofisrael.com/feed/",
@@ -298,10 +274,6 @@ SOURCES = [
         "language": "he",
         "iran_topic": False
     },
-
-
-    # ---------------- THINK TANKS ----------------
-
     {
         "name": "FDD - Iran",
         "url": "https://www.fdd.org/issue/iran/feed/",
@@ -330,10 +302,6 @@ SOURCES = [
         "language": "en",
         "iran_topic": False
     },
-
-
-    # ---------------- OTHER SPECIALIZED SOURCES ----------------
-
     {
         "name": "USNI News - Iran",
         "url": "https://news.usni.org/category/foreign-forces/iran/feed",
@@ -342,11 +310,6 @@ SOURCES = [
         "iran_topic": True
     }
 ]
-
-
-# =========================================================
-# IRAN KEYWORDS
-# =========================================================
 
 CORE_TERMS = [
     r"\biran\b",
@@ -424,171 +387,60 @@ IRAN_BACKED_RE = re.compile(
     re.IGNORECASE
 )
 
-
-# =========================================================
-# TRANSLATION
-# =========================================================
-
-TRANSLATOR_READY = False
+TRANSLATOR = None
 
 
 def setup_translation():
-    global TRANSLATOR_READY
+    global TRANSLATOR
 
     try:
-        import argostranslate.package
-        import argostranslate.translate
+        from deep_translator import GoogleTranslator
 
-        print("Checking Argos translation models...")
+        TRANSLATOR = GoogleTranslator(
+            source="auto",
+            target="fa"
+        )
 
-        argostranslate.package.update_package_index()
-        available = argostranslate.package.get_available_packages()
+        test = TRANSLATOR.translate("Iran")
 
-        installed = argostranslate.package.get_installed_packages()
+        if not test:
+            raise RuntimeError("Google Translate returned an empty result")
 
-        installed_pairs = {
-            (p.from_code, p.to_code) for p in installed
-        }
-
-        required_pairs = [
-            ("en", "fa"),
-            ("he", "en")
-        ]
-
-        for source_lang, target_lang in required_pairs:
-
-            if (source_lang, target_lang) in installed_pairs:
-                print(
-                    f"Translation model already installed: "
-                    f"{source_lang} -> {target_lang}"
-                )
-                continue
-
-            package = next(
-                (
-                    p for p in available
-                    if p.from_code == source_lang
-                    and p.to_code == target_lang
-                ),
-                None
-            )
-
-            if package is None:
-                print(
-                    f"Translation model unavailable: "
-                    f"{source_lang} -> {target_lang}"
-                )
-                continue
-
-            print(
-                f"Downloading translation model: "
-                f"{source_lang} -> {target_lang}"
-            )
-
-            downloaded = package.download()
-            argostranslate.package.install_from_path(downloaded)
-
-        installed = argostranslate.package.get_installed_packages()
-
-        installed_pairs = {
-            (p.from_code, p.to_code) for p in installed
-        }
-
-        if ("en", "fa") in installed_pairs:
-            TRANSLATOR_READY = True
-
-        if TRANSLATOR_READY:
-            test = translate_text(
-                "Iran and the United States face a new diplomatic challenge.",
-                "en"
-            )
-            print("Translation test:", test)
-        else:
-            print("English-to-Persian model is not installed.")
+        print("Google Translate headline translator is ready.")
+        print("Translation test:", test)
+        return True
 
     except Exception as exc:
-        print("Translation setup error:", str(exc))
-        TRANSLATOR_READY = False
+        print("Google Translate setup error:", str(exc))
+        TRANSLATOR = None
+        return False
 
 
-def translate_one(text, source_lang, target_lang):
-    import argostranslate.translate
-
-    return argostranslate.translate.translate(
-        text,
-        source_lang,
-        target_lang
-    )
-
-
-def translate_text(text, language="en"):
-    if not text:
+def translate_title(title):
+    if not title:
         return ""
 
-    text = str(text).strip()
+    title = str(title).strip()
 
-    if not text:
+    if not title:
         return ""
 
-    if not TRANSLATOR_READY:
+    if TRANSLATOR is None:
         return ""
 
     try:
-        chunks = split_text(text, 1000)
-        translated_chunks = []
+        translated = TRANSLATOR.translate(title[:4500])
 
-        for chunk in chunks:
-
-            if language == "he":
-                try:
-                    english = translate_one(chunk, "he", "en")
-                    persian = translate_one(english, "en", "fa")
-                except Exception:
-                    persian = ""
-            else:
-                try:
-                    persian = translate_one(chunk, "en", "fa")
-                except Exception:
-                    persian = ""
-
-            if not persian:
-                return ""
-
-            translated_chunks.append(persian)
-
-        return "\n".join(translated_chunks)
+        if translated and str(translated).strip():
+            return str(translated).strip()
 
     except Exception as exc:
-        print("Translation error:", str(exc))
-        return ""
+        print("Google Translate title error:", str(exc)[:250])
 
+    return ""
 
-def split_text(text, max_length=1000):
-    words = text.split()
-    chunks = []
-    current = ""
-
-    for word in words:
-
-        if len(current) + len(word) + 1 > max_length:
-            if current:
-                chunks.append(current)
-            current = word
-        else:
-            current = f"{current} {word}".strip()
-
-    if current:
-        chunks.append(current)
-
-    return chunks
-
-
-# =========================================================
-# DATE HANDLING
-# =========================================================
 
 def get_entry_date(entry):
-
     date_value = (
         entry.get("published")
         or entry.get("updated")
@@ -617,6 +469,7 @@ def get_entry_date(entry):
                     *value[:6],
                     tzinfo=timezone.utc
                 )
+
             except Exception:
                 pass
 
@@ -624,7 +477,6 @@ def get_entry_date(entry):
 
 
 def is_recent(date_value):
-
     if not date_value:
         return False
 
@@ -636,7 +488,6 @@ def is_recent(date_value):
 
 
 def format_date(date_value):
-
     if not date_value:
         return "تاریخ نامشخص"
 
@@ -645,12 +496,7 @@ def format_date(date_value):
     ).strftime("%Y/%m/%d - %H:%M")
 
 
-# =========================================================
-# RSS AND ARTICLE EXTRACTION
-# =========================================================
-
 def clean_html(value):
-
     if not value:
         return ""
 
@@ -672,7 +518,6 @@ def clean_html(value):
 
 
 def fetch_feed(source):
-
     response = requests.get(
         source["url"],
         headers=HEADERS,
@@ -685,7 +530,6 @@ def fetch_feed(source):
 
 
 def extract_article(url):
-
     if not url:
         return ""
 
@@ -761,12 +605,7 @@ def extract_article(url):
         return ""
 
 
-# =========================================================
-# IRAN RELEVANCE FILTER
-# =========================================================
-
 def count_core_mentions(text):
-
     if not text:
         return 0
 
@@ -774,7 +613,6 @@ def count_core_mentions(text):
 
 
 def is_about_iran(source, title, summary, article_text=""):
-
     if source.get("iran_topic"):
         return True
 
@@ -788,17 +626,12 @@ def is_about_iran(source, title, summary, article_text=""):
 
     title_context = bool(CONTEXT_RE.search(title))
 
-    # A direct Iran-related headline is a strong signal.
     if title_core > 0 and not title_context:
         return True
 
-    # "Iran-backed" alone is not enough to classify a story
-    # as mainly about Iran.
     if title_context and title_core == 0:
         return False
 
-    # A short RSS description mentioning Iran once is not
-    # enough by itself. The article body is checked below.
     combined_count = (
         title_core + summary_core + article_core
     )
@@ -806,20 +639,13 @@ def is_about_iran(source, title, summary, article_text=""):
     if combined_count >= 3:
         return True
 
-    # If the RSS description contains an Iran reference,
-    # inspect the article before rejecting it.
     if summary_core > 0 and article_core >= 2:
         return True
 
     return False
 
 
-# =========================================================
-# CONTENT TYPE
-# =========================================================
-
 def detect_content_type(source, title, summary):
-
     text = (
         (title or "") + " " + (summary or "")
     ).lower()
@@ -878,12 +704,7 @@ def detect_content_type(source, title, summary):
     return "خبر"
 
 
-# =========================================================
-# SENT HISTORY
-# =========================================================
-
 def load_history():
-
     if not os.path.exists(HISTORY_FILE):
         return set()
 
@@ -910,9 +731,7 @@ def load_history():
 
 
 def save_history(history):
-
     try:
-        # Keep a large history so old articles are not resent.
         history_list = list(history)[-5000:]
 
         with open(
@@ -933,7 +752,6 @@ def save_history(history):
 
 
 def make_article_id(entry):
-
     value = (
         entry.get("id")
         or entry.get("guid")
@@ -947,12 +765,7 @@ def make_article_id(entry):
     ).hexdigest()
 
 
-# =========================================================
-# TELEGRAM
-# =========================================================
-
 def send_telegram(message):
-
     if not BOT_TOKEN or not CHAT_ID:
         print("Telegram configuration is missing.")
         return False
@@ -991,46 +804,36 @@ def send_telegram(message):
 
 def make_telegram_message(
     source,
-    title,
-    description,
+    translated_title,
+    original_title,
     date_value,
     link,
-    content_type,
-    content_label
+    content_type
 ):
-
     safe_source = html.escape(source["name"])
     safe_category = html.escape(source["category"])
     safe_type = html.escape(content_type)
-    safe_title = html.escape(title)
-    safe_description = html.escape(description)
+    safe_translated_title = html.escape(translated_title)
+    safe_original_title = html.escape(original_title)
     safe_date = html.escape(format_date(date_value))
     safe_link = html.escape(link, quote=True)
-    safe_label = html.escape(content_label)
 
     message = (
         f"🌐 <b>{safe_source}</b>\n"
         f"📂 {safe_category} | {safe_type}\n"
         f"📅 {safe_date}\n\n"
-        f"<b>{safe_title}</b>\n\n"
-        f"{safe_label}:\n"
-        f"{safe_description}\n\n"
-        f"🔗 <a href=\"{safe_link}\">متن اصلی مطلب</a>"
+        f"🇮🇷 <b>{safe_translated_title}</b>\n\n"
+        f"📰 <b>تیتر اصلی:</b> {safe_original_title}\n\n"
+        f"🔗 <a href=\"{safe_link}\">مشاهده مطلب اصلی</a>"
     )
 
-    # Telegram message limit is 4096 characters.
     if len(message) > 3900:
-        message = message[:3850] + "\n\nادامه مطلب در لینک اصلی."
+        message = message[:3850]
 
     return message
 
 
-# =========================================================
-# MAIN MONITOR
-# =========================================================
-
 def main():
-
     print("====================================")
     print("IRAN MEDIA RADAR STARTED")
     print("====================================")
@@ -1039,7 +842,13 @@ def main():
         print("ERROR: BOT_TOKEN or CHAT_ID is missing.")
         return
 
-    setup_translation()
+    translator_ready = setup_translation()
+
+    if not translator_ready:
+        print(
+            "WARNING: Google Translate is unavailable. "
+            "Original headlines will still be sent."
+        )
 
     history = load_history()
 
@@ -1131,9 +940,6 @@ def main():
 
                 article_text = ""
 
-                # Dedicated Iran feeds do not need an additional
-                # relevance check. For general feeds, inspect the
-                # article when the RSS description suggests Iran.
                 if not source.get("iran_topic"):
 
                     if not is_about_iran(
@@ -1192,7 +998,6 @@ def main():
 
         source_stats[name] = stats
 
-    # Newest articles first.
     candidates.sort(
         key=lambda item: item["date"],
         reverse=True
@@ -1221,39 +1026,14 @@ def main():
         if current_source_count >= MAX_PER_SOURCE_PER_RUN:
             continue
 
-        language = source.get("language", "en")
-
-        # Prefer the article body if it was successfully extracted.
-        original_text = (
-            item["article_text"]
-            or item["summary"]
-        )
-
-        if item["article_text"]:
-            content_label = "ترجمه بخش در دسترس مقاله"
-        else:
-            content_label = "ترجمه توضیحات فید"
-
-        translated_title = translate_text(
-            item["title"],
-            language
-        )
-
-        translated_description = translate_text(
-            original_text[:5000],
-            language
-        )
+        translated_title = translate_title(item["title"])
 
         if not translated_title:
-            print(
-                "Translation failed for title:",
-                item["title"][:100]
-            )
-            continue
+            translated_title = "ترجمه فارسی تیتر در دسترس نیست"
 
-        if not translated_description:
-            translated_description = (
-                "ترجمه توضیحات این مطلب در حال حاضر در دسترس نیست."
+            print(
+                "Translation unavailable; original headline will be sent:",
+                item["title"][:100]
             )
 
         content_type = detect_content_type(
@@ -1264,12 +1044,11 @@ def main():
 
         message = make_telegram_message(
             source=source,
-            title=translated_title,
-            description=translated_description,
+            translated_title=translated_title,
+            original_title=item["title"],
             date_value=item["date"],
             link=item["link"],
-            content_type=content_type,
-            content_label=content_label
+            content_type=content_type
         )
 
         print(
