@@ -7,9 +7,13 @@ import hashlib
 import logging
 from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
+
 import requests
 import feedparser
 from bs4 import BeautifulSoup
+
+# Headlines are short; disable optional sentence-splitting models (Stanza).
+os.environ.setdefault("ARGOS_CHUNK_TYPE", "NONE")
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 CHAT_ID = os.getenv("CHAT_ID", "").strip()
@@ -34,6 +38,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(message)s"
 )
+
 
 SOURCES = [
     {
@@ -311,6 +316,7 @@ SOURCES = [
     }
 ]
 
+
 CORE_TERMS = [
     r"\biran\b",
     r"\biranian\b",
@@ -387,60 +393,184 @@ IRAN_BACKED_RE = re.compile(
     re.IGNORECASE
 )
 
-TRANSLATOR = None
+
+# =========================================================
+# ARGOS TRANSLATION
+# =========================================================
+
+ARGOS_READY = False
+
+
+def _installed_translation(from_code, to_code):
+    """Return an installed Argos translation route, if available."""
+    import argostranslate.translate
+
+    languages = argostranslate.translate.get_installed_languages()
+
+    source_language = next(
+        (language for language in languages if language.code == from_code),
+        None
+    )
+
+    target_language = next(
+        (language for language in languages if language.code == to_code),
+        None
+    )
+
+    if source_language is None or target_language is None:
+        return None
+
+    return source_language.get_translation(target_language)
+
+
+def _install_argos_model(from_code, to_code, available_packages):
+    """Install one language direction only when it is not already installed."""
+
+    if _installed_translation(from_code, to_code) is not None:
+        print(f"Argos model already installed: {from_code}->{to_code}")
+        return True
+
+    package_to_install = next(
+        (
+            package for package in available_packages
+            if package.from_code == from_code
+            and package.to_code == to_code
+        ),
+        None
+    )
+
+    if package_to_install is None:
+        print(f"Argos model not found: {from_code}->{to_code}")
+        return False
+
+    print(f"Downloading Argos model: {from_code}->{to_code}")
+
+    package_path = package_to_install.download()
+
+    import argostranslate.package
+    argostranslate.package.install_from_path(package_path)
+
+    if _installed_translation(from_code, to_code) is None:
+        print(
+            f"Argos model installation could not be verified: "
+            f"{from_code}->{to_code}"
+        )
+        return False
+
+    print(f"Argos model installed: {from_code}->{to_code}")
+    return True
 
 
 def setup_translation():
-    global TRANSLATOR
+    global ARGOS_READY
 
     try:
-        from deep_translator import GoogleTranslator
+        import argostranslate.package
 
-        TRANSLATOR = GoogleTranslator(
-            source="auto",
-            target="fa"
+        try:
+            argostranslate.package.update_package_index()
+            available_packages = (
+                argostranslate.package.get_available_packages()
+            )
+
+        except Exception as exc:
+            print("Argos package index error:", str(exc)[:300])
+            available_packages = []
+
+        # English -> Persian
+        en_fa_ready = _install_argos_model(
+            "en",
+            "fa",
+            available_packages
         )
 
-        test = TRANSLATOR.translate("Iran")
+        # Hebrew -> English
+        he_en_ready = _install_argos_model(
+            "he",
+            "en",
+            available_packages
+        )
 
-        if not test:
-            raise RuntimeError("Google Translate returned an empty result")
+        ARGOS_READY = en_fa_ready
 
-        print("Google Translate headline translator is ready.")
-        print("Translation test:", test)
-        return True
+        if not en_fa_ready:
+            print("WARNING: English-to-Persian model is unavailable.")
+
+        if not he_en_ready:
+            print("WARNING: Hebrew-to-English model is unavailable.")
+
+        if ARGOS_READY:
+            print("Argos headline translator is ready.")
+        else:
+            print(
+                "Argos translation is unavailable. "
+                "Original headlines will still be sent."
+            )
+
+        return ARGOS_READY
 
     except Exception as exc:
-        print("Google Translate setup error:", str(exc))
-        TRANSLATOR = None
+        print("Argos setup error:", str(exc)[:400])
+        ARGOS_READY = False
         return False
 
 
-def translate_title(title):
+def translate_title(title, language="en"):
+
     if not title:
         return ""
 
     title = str(title).strip()
 
-    if not title:
-        return ""
-
-    if TRANSLATOR is None:
+    if not title or not ARGOS_READY:
         return ""
 
     try:
-        translated = TRANSLATOR.translate(title[:4500])
+        import argostranslate.translate
+
+        if language == "he":
+
+            # Hebrew -> English
+            english_title = argostranslate.translate.translate(
+                title[:1500],
+                "he",
+                "en"
+            )
+
+            if not english_title or not str(english_title).strip():
+                return ""
+
+            # English -> Persian
+            translated = argostranslate.translate.translate(
+                str(english_title).strip()[:2500],
+                "en",
+                "fa"
+            )
+
+        else:
+
+            # English -> Persian
+            translated = argostranslate.translate.translate(
+                title[:2500],
+                "en",
+                "fa"
+            )
 
         if translated and str(translated).strip():
             return str(translated).strip()
 
     except Exception as exc:
-        print("Google Translate title error:", str(exc)[:250])
+        print("Argos title translation error:", str(exc)[:250])
 
     return ""
 
 
+# =========================================================
+# DATE AND FEED FUNCTIONS
+# =========================================================
+
 def get_entry_date(entry):
+
     date_value = (
         entry.get("published")
         or entry.get("updated")
@@ -448,6 +578,7 @@ def get_entry_date(entry):
     )
 
     if date_value:
+
         try:
             dt = parsedate_to_datetime(date_value)
 
@@ -464,6 +595,7 @@ def get_entry_date(entry):
         value = entry.get(key)
 
         if value:
+
             try:
                 return datetime(
                     *value[:6],
@@ -477,6 +609,7 @@ def get_entry_date(entry):
 
 
 def is_recent(date_value):
+
     if not date_value:
         return False
 
@@ -488,6 +621,7 @@ def is_recent(date_value):
 
 
 def format_date(date_value):
+
     if not date_value:
         return "تاریخ نامشخص"
 
@@ -497,6 +631,7 @@ def format_date(date_value):
 
 
 def clean_html(value):
+
     if not value:
         return ""
 
@@ -518,6 +653,7 @@ def clean_html(value):
 
 
 def fetch_feed(source):
+
     response = requests.get(
         source["url"],
         headers=HEADERS,
@@ -529,7 +665,14 @@ def fetch_feed(source):
     return feedparser.parse(response.content)
 
 
+# =========================================================
+# ARTICLE EXTRACTION
+# فقط برای تشخیص ارتباط مطلب با ایران
+# متن مقاله نه ترجمه می‌شود و نه به تلگرام ارسال می‌شود.
+# =========================================================
+
 def extract_article(url):
+
     if not url:
         return ""
 
@@ -605,7 +748,12 @@ def extract_article(url):
         return ""
 
 
+# =========================================================
+# IRAN RELEVANCE FILTER
+# =========================================================
+
 def count_core_mentions(text):
+
     if not text:
         return 0
 
@@ -613,6 +761,7 @@ def count_core_mentions(text):
 
 
 def is_about_iran(source, title, summary, article_text=""):
+
     if source.get("iran_topic"):
         return True
 
@@ -645,7 +794,12 @@ def is_about_iran(source, title, summary, article_text=""):
     return False
 
 
+# =========================================================
+# CONTENT TYPE
+# =========================================================
+
 def detect_content_type(source, title, summary):
+
     text = (
         (title or "") + " " + (summary or "")
     ).lower()
@@ -704,7 +858,12 @@ def detect_content_type(source, title, summary):
     return "خبر"
 
 
+# =========================================================
+# SENT HISTORY
+# =========================================================
+
 def load_history():
+
     if not os.path.exists(HISTORY_FILE):
         return set()
 
@@ -731,6 +890,7 @@ def load_history():
 
 
 def save_history(history):
+
     try:
         history_list = list(history)[-5000:]
 
@@ -752,6 +912,7 @@ def save_history(history):
 
 
 def make_article_id(entry):
+
     value = (
         entry.get("id")
         or entry.get("guid")
@@ -765,7 +926,12 @@ def make_article_id(entry):
     ).hexdigest()
 
 
+# =========================================================
+# TELEGRAM
+# =========================================================
+
 def send_telegram(message):
+
     if not BOT_TOKEN or not CHAT_ID:
         print("Telegram configuration is missing.")
         return False
@@ -788,11 +954,13 @@ def send_telegram(message):
         )
 
         if response.status_code != 200:
+
             print(
                 "Telegram error:",
                 response.status_code,
                 response.text[:500]
             )
+
             return False
 
         return True
@@ -810,6 +978,7 @@ def make_telegram_message(
     link,
     content_type
 ):
+
     safe_source = html.escape(source["name"])
     safe_category = html.escape(source["category"])
     safe_type = html.escape(content_type)
@@ -833,7 +1002,12 @@ def make_telegram_message(
     return message
 
 
+# =========================================================
+# MAIN
+# =========================================================
+
 def main():
+
     print("====================================")
     print("IRAN MEDIA RADAR STARTED")
     print("====================================")
@@ -846,7 +1020,7 @@ def main():
 
     if not translator_ready:
         print(
-            "WARNING: Google Translate is unavailable. "
+            "WARNING: Argos Translate is unavailable. "
             "Original headlines will still be sent."
         )
 
@@ -1026,9 +1200,13 @@ def main():
         if current_source_count >= MAX_PER_SOURCE_PER_RUN:
             continue
 
-        translated_title = translate_title(item["title"])
+        translated_title = translate_title(
+            item["title"],
+            item["source"].get("language", "en")
+        )
 
         if not translated_title:
+
             translated_title = "ترجمه فارسی تیتر در دسترس نیست"
 
             print(
